@@ -1,0 +1,95 @@
+name = "task-inbox"
+display_name = "HQ DASH"
+icon = "icon.svg"
+priority = "user"
+program = "task-inbox"
+# The shell stops the app once no window shows it (a minute after the last one
+# closes) and starts it again on the next request; false keeps it running for
+# the life of the workspace. Set false if the app does work between requests
+# (a background thread, a poller, a scheduled refresh, a subscription to an
+# outside service, a job that outlives the window): a stop loses that work.
+stop_when_no_windows = true
+
+# How update-app boots a throwaway preview of this app: on a free port, over a
+# scratch copy of its data (see .agents/skills/update-app/python/update_app_skill/preview_app.py).
+version = "0.1.0"
+verified_template = "minds-v0.11.5"
+
+[preview]
+# Expenses (the optional second app in HQ Dash) always runs in test mode in a preview: nothing reaches Ramp.
+# Where Expenses is not installed (the published app leaves it out) these two
+# settings and the `expenses` copy are unused and harmless.
+env = {TASK_INBOX_PORT = "{port:main}", TASK_INBOX_HOST = "{host}", TASK_INBOX_DATA_DIR = "{copy:data}", EXPENSES_DATA_DIR = "{copy:expenses}", EXPENSES_RAMP_DRY_RUN = "1"}
+copies = {data = "data/.apps/task-inbox", expenses = "data/.apps/expenses"}
+
+
+[publish]
+# Expenses, the second app in this workspace's HQ Dash, is not published: the app
+# runs as TODOOM alone without it.
+exclude = ["src/task_inbox/expenses.py", "src/task_inbox/expenses.html"]
+
+# What someone installing the app needs (written when it was published).
+# Each source is optional: one without its account set up shows as a gap on the list.
+
+[[permissions]]
+scope = "google-gmail-api"
+permission = "google-gmail-read-all"
+note = "Reads inbox threads and your replies in them, for each Gmail account you list (work and personal)"
+
+[[permissions]]
+scope = "slack-api"
+permission = "slack-read-all"
+note = "Searches Slack for messages that mention you, were sent to you or are yours, and resolves people's names"
+
+[[permissions]]
+scope = "google-drive-api"
+permission = "google-drive-read-files"
+note = "Lists the Google Docs changed in the last month, on the work Google account"
+
+[[permissions]]
+scope = "google-drive-api"
+permission = "google-drive-read-comments"
+note = "Reads the open comment threads on those Docs"
+
+[[permissions]]
+scope = "notion-mcp-api"
+permission = "notion-mcp-session"
+note = "Opens a session on Notion's hosted MCP server to read your to-do list"
+
+[[permissions]]
+scope = "notion-mcp-api"
+permission = "notion-mcp-read-all"
+note = "Reads the unchecked rows of your Notion to-do list"
+
+[[permissions]]
+scope = "latchkey-self"
+permission = "minds-api-proxy-forward-all"
+note = "Reads texts, WhatsApp and contacts from your Mac through the Imbue Studio file server (only if you use those sources)"
+
+[llm]
+method = "keyless"
+note = "Claude reads each changed conversation and picks out what you owe, folds duplicate tasks, and rewords tasks to speak to you (runs through claude -p on the workspace's Claude sign-in)"
+
+[[adaptation]]
+summary = "The task finder does not know whose tasks it is collecting or which accounts to read: that lives in data/.apps/task-inbox/task-finder/settings.json, which a new install does not have"
+resolution = "Ask for the user's name (and the pronouns other people use for them), their work and personal Gmail addresses, their Notion account and to-do list, and their Mac home folder if they want texts and WhatsApp; write settings.json as the skill task-inbox-collect-outstanding-tasks shows under 'Set it up'. Leave out any source they do not use."
+
+[[adaptation]]
+summary = "Notion is read from one to-do list shaped a particular way: a database whose checkbox property is named ' ' (a single space) and whose title property is 'Write a task'"
+resolution = "Ask which Notion list holds their to-dos, set notion_tasks_data_source to its data source, and adapt parse_notion_row and the filter in task_inbox/task_finder/cot_cloud.py to that list's property names, or leave Notion out"
+
+[[adaptation]]
+summary = "Texts, WhatsApp and contacts are read from a Mac running Imbue Studio, over its file server; they are skipped for anyone without one"
+resolution = "Ask whether they use a Mac with Imbue Studio, Messages and WhatsApp Desktop; if so set mac_home to its home folder, and optionally add a routine running system/apps/task_inbox/mac_catchup.sh every few minutes to catch up after the Mac sleeps"
+
+[[adaptation]]
+summary = "No refresh schedule comes with the app: the list refreshes only when the user presses Refresh"
+resolution = "Offer a routine (manage-routines) that runs bash /home/user/workspace/system/apps/task_inbox/refresh_tasks.sh, daily or hourly in the daytime. Each run that finds new conversations makes metered Claude calls: the first month read of a busy inbox is about $6, a later refresh usually $0.05-0.40"
+
+[[adaptation]]
+summary = "Slack messages the user reacts to with a custom :look-later: emoji become Work tasks; that emoji may not exist in their Slack"
+resolution = "Ask whether they want a Slack emoji that turns a message into a task; change LOOK_LATER_EMOJI in task_inbox/task_finder/cot_common.py to theirs, or ignore it"
+
+[[adaptation]]
+summary = "Tabs are fixed by source: work Gmail, Slack, Google Docs and Notion go to Work; personal Gmail, texts and WhatsApp to Personal"
+resolution = "Ask whether that split fits; change SOURCES in task_inbox/task_finder/cot_common.py if not"
